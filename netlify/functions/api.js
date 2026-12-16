@@ -3,8 +3,10 @@
 // Kenapa perlu proxy ini?
 //  1. URL /exec Apps Script + API_SECRET tidak terekspos di browser.
 //  2. Menghindari masalah CORS/redirect Apps Script dari browser.
-//  3. POST yang di-redirect (302) Apps Script dipertahankan sebagai POST
-//     (fetch bawaan akan mengubahnya jadi GET dan body foto hilang).
+//  3. Redirect 302 Apps Script WAJIB diikuti sebagai GET oleh fetch:
+//     endpoint echo Google hanya menerima GET/HEAD (replay POST -> HTTP 405).
+//     Body POST asli diteruskan server-side oleh Google lewat user_content_key,
+//     jadi doPost di Apps Script tetap menerima payload lengkap.
 //
 // Env yang wajib di-set di Netlify (Site settings > Environment variables):
 //   APPS_SCRIPT_URL = https://script.google.com/macros/s/XXXX/exec
@@ -12,16 +14,10 @@
 
 const TIMEOUT_MS = 30000;
 
-async function fetchPreservingPost(url, options, redirectsLeft) {
-  const res = await fetch(url, { ...options, redirect: 'manual' });
-  const isRedirect = [301, 302, 303, 307, 308].includes(res.status);
-  const location = res.headers.get('location');
-  if (!isRedirect || !location || redirectsLeft <= 0) return res;
-
-  // Body hanya bisa dikirim ulang bila berupa string (payload JSON kita selalu string).
-  const nextUrl = new URL(location, url).toString();
-  return fetchPreservingPost(nextUrl, options, redirectsLeft - 1);
-}
+// PENTING: jangan replay POST secara manual setelah redirect 302.
+// fetch dengan redirect:'follow' akan mengikuti redirect sebagai GET,
+// dan Google meneruskan body POST asli ke doPost via user_content_key.
+// Replay POST manual justru dibalas HTTP 405 oleh endpoint echo Google.
 
 async function withTimeout(promiseFn) {
   const ctrl = new AbortController();
@@ -63,19 +59,19 @@ exports.handler = async (event) => {
   try {
     const upstreamBody = JSON.stringify(bodyObj);
     const res = await withTimeout((signal) =>
-      fetchPreservingPost(
+      fetch(
         isReadOnly
           ? `${scriptUrl}?action=${encodeURIComponent(action)}`
           : scriptUrl,
         isReadOnly
-          ? { method: 'GET', signal, headers: { Accept: 'application/json' } }
+          ? { method: 'GET', signal, redirect: 'follow', headers: { Accept: 'application/json' } }
           : {
               method: 'POST',
               signal,
+              redirect: 'follow',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
               body: upstreamBody,
-            },
-        5
+            }
       )
     );
     const text = await res.text();
