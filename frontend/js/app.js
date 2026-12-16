@@ -135,7 +135,7 @@ function updateUserMarker(lat, lng, acc) {
   }
 }
 function createAdminMap() {
-  if (state.adminMap) { state.adminMap.invalidateSize(); return; }
+  if (state.adminMap) { state.adminMap.invalidateSize(); renderAdminPolygon(); return; }
   const center = state.config && state.config.pusat ? [state.config.pusat.lat, state.config.pusat.lng] : SCHOOL_CENTER;
   const map = L.map('mapAdmin').setView(center, 18);
   satelliteLayers().forEach((l) => l.addTo(map));
@@ -456,6 +456,16 @@ async function loadSiswaAdmin() {
     '<button type="button" class="btn ghost" data-act="hapus" data-nis="' + esc(s.nis) + '">Hapus</button></td></tr>').join('')
     || '<tr><td colspan="5">Belum ada siswa.</td></tr>';
 }
+async function loadLogPenolakan() {
+  const r = await apiCall('admin_log_penolakan', { token: state.tokenAdmin });
+  if (!r.success) { alertBox($('alertAdmin'), r.message || 'Gagal memuat log penolakan.', 'err'); return; }
+  $('logTable').querySelector('tbody').innerHTML = (r.list || []).length
+    ? r.list.map((x) =>
+        '<tr><td>' + esc(x.waktu) + '</td><td>' + esc(x.nis) + '</td><td>' + esc(x.nama) + '<br><small>' + esc(x.kelas) + '</small></td>' +
+        '<td>' + esc(x.sesi) + '</td><td>' + esc(x.alasan) + (x.alasanAntiFake ? '<br><small>' + esc(x.alasanAntiFake) + '</small>' : '') + '</td>' +
+        '<td>' + esc(x.skorAntiFake) + '</td><td>' + esc(x.diDalamPoligon || '—') + '</td></tr>').join('')
+    : '<tr><td colspan="7">Belum ada percobaan absen yang ditolak.</td></tr>';
+}
 function showAdminPanel() {
   show($('adminLoginCard'), false);
   show($('adminPanel'), true);
@@ -463,7 +473,7 @@ function showAdminPanel() {
   state.tempPoints = ((state.config && state.config.poligon) || []).map((p) => ({ nama: p.nama, lat: p.lat, lng: p.lng }));
   if ($('adminDate') && ! $('adminDate').value && state.config && state.config.sesi) $('adminDate').value = state.config.sesi.tanggal;
   setTimeout(createAdminMap, 60);
-  loadAdminPresensi(); loadSiswaAdmin();
+  loadAdminPresensi(); loadSiswaAdmin(); loadLogPenolakan();
 }
 function logoutAdmin() {
   apiCall('logout', { token: state.tokenAdmin }).catch(() => {});
@@ -632,6 +642,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   $('btnLoadPresensi').addEventListener('click', loadAdminPresensi);
+  $('btnLoadLog').addEventListener('click', loadLogPenolakan);
   $('btnCsv').addEventListener('click', exportCsv);
 
   if (state.tokenAdmin) {
