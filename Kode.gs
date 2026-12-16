@@ -166,8 +166,8 @@ function getDb_() {
 }
 function cache_() { return CacheService.getScriptCache(); }
 function clearConfigCache_() {
-  cache_.remove('config_settings');
-  cache_.remove('config_polygon');
+  cache_().remove('config_settings');
+  cache_().remove('config_polygon');
 }
 function sha256Hex_(text) {
   var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
@@ -232,7 +232,7 @@ function requireSecretOrFail_(body) {
    ========================================================== */
 function getSettings_(bypassCache) {
   if (!bypassCache) {
-    var c = cache_.get('config_settings');
+    var c = cache_().get('config_settings');
     if (c) return JSON.parse(c);
   }
   var rows = sheetObjects_(getDb_().getSheetByName('Setting'));
@@ -240,12 +240,12 @@ function getSettings_(bypassCache) {
   rows.forEach(function (r) { s[String(r.Key)] = String(r.Nilai); });
   // gabung default bila ada key yang hilang di sheet
   defaultSettings_().forEach(function (r) { if (s[r[0]] === undefined) s[r[0]] = r[1]; });
-  cache_.put('config_settings', JSON.stringify(s), CACHE_CONFIG_SEC_);
+  cache_().put('config_settings', JSON.stringify(s), CACHE_CONFIG_SEC_);
   return s;
 }
 function getPolygon_(bypassCache) {
   if (!bypassCache) {
-    var c = cache_.get('config_polygon');
+    var c = cache_().get('config_polygon');
     if (c) return JSON.parse(c);
   }
   var rows = sheetObjects_(getDb_().getSheetByName('Poligon'));
@@ -253,7 +253,7 @@ function getPolygon_(bypassCache) {
     .filter(function (r) { return isFinite(parseFloat(r.Latitude)) && isFinite(parseFloat(r.Longitude)); })
     .sort(function (a, b) { return (parseInt(a.Urutan, 10) || 0) - (parseInt(b.Urutan, 10) || 0); })
     .map(function (r) { return { nama: String(r.NamaTitik || ''), lat: parseFloat(r.Latitude), lng: parseFloat(r.Longitude) }; });
-  cache_.put('config_polygon', JSON.stringify(pts), CACHE_CONFIG_SEC_);
+  cache_().put('config_polygon', JSON.stringify(pts), CACHE_CONFIG_SEC_);
   return pts;
 }
 function getConfigPublic_() {
@@ -462,12 +462,12 @@ function validateSamples_(samples, settings, polygon) {
 function makeToken_(payload) {
   var token = Utilities.getUuid() + Utilities.getUuid();
   payload.exp = Date.now() + CACHE_TOKEN_SEC_ * 1000;
-  cache_.put('token_' + sha256Hex_(token), JSON.stringify(payload), CACHE_TOKEN_SEC_);
+  cache_().put('token_' + sha256Hex_(token), JSON.stringify(payload), CACHE_TOKEN_SEC_);
   return token;
 }
 function getTokenPayload_(token) {
   if (!token) return null;
-  var raw = cache_.get('token_' + sha256Hex_(String(token)));
+  var raw = cache_().get('token_' + sha256Hex_(String(token)));
   if (!raw) return null;
   var p = JSON.parse(raw);
   if (p.exp && Date.now() > p.exp) return null;
@@ -476,7 +476,7 @@ function getTokenPayload_(token) {
 function findSiswaByNis_(nis, bypassCache) {
   nis = String(nis || '');
   if (!bypassCache) {
-    var c = cache_.get('siswa_' + nis);
+    var c = cache_().get('siswa_' + nis);
     if (c) return JSON.parse(c);
   }
   var rows = sheetObjects_(getDb_().getSheetByName('Siswa'));
@@ -487,7 +487,7 @@ function findSiswaByNis_(nis, bypassCache) {
         Kelas: String(rows[i].Kelas), PIN_Hash: String(rows[i].PIN_Hash),
         Aktif: String(rows[i].Aktif).toUpperCase(), PerangkatID: String(rows[i].PerangkatID || '')
       };
-      cache_.put('siswa_' + nis, JSON.stringify(s), CACHE_SISWA_SEC_);
+      cache_().put('siswa_' + nis, JSON.stringify(s), CACHE_SISWA_SEC_);
       return s;
     }
   }
@@ -509,7 +509,7 @@ function handleLoginSiswa_(body) {
   var sh = getDb_().getSheetByName('Siswa');
   if (deviceId && !s.PerangkatID) {
     sh.getRange(s.__row, 6).setValue(deviceId); // ikat perangkat pertama
-    cache_.remove('siswa_' + nis);
+    cache_().remove('siswa_' + nis);
   } else if (deviceId && s.PerangkatID && deviceId !== s.PerangkatID) {
     perangkatBaru = true; // login tetap boleh, tapi ditandai untuk absen
   }
@@ -569,14 +569,14 @@ function savePhoto_(base64Data, nis, jenis, tanggal) {
 /* Indeks absensi hari ini (anti dobel) — di-cache, dibangun ulang dari sheet bila cache hilang. */
 function getTodayIndex_(tanggal) {
   var key = 'absen_index_' + tanggal;
-  var c = cache_.get(key);
+  var c = cache_().get(key);
   if (c) return JSON.parse(c);
   var rows = sheetObjects_(getDb_().getSheetByName('Presensi'));
   var idx = [];
   rows.forEach(function (r) {
     if (normalizeTanggal_(r.Tanggal) === tanggal) idx.push(String(r.NIS) + '|' + String(r.Jenis));
   });
-  cache_.put(key, JSON.stringify(idx), 21600);
+  cache_().put(key, JSON.stringify(idx), 21600);
   return idx;
 }
 
@@ -589,8 +589,8 @@ function handleAbsen_(body) {
 
   // Anti double-submit / replay: nonce sekali pakai + rate-limit 30 detik
   var nonce = String(body.nonce || '');
-  if (!nonce || cache_.get('nonce_' + sha256Hex_(nonce))) return fail_('Permintaan ganda/terduplikasi ditolak. Muat ulang halaman lalu coba lagi.');
-  if (cache_.get('rate_absen_' + auth.nis)) return fail_('Terlalu cepat. Tunggu ±30 detik lalu coba lagi.');
+  if (!nonce || cache_().get('nonce_' + sha256Hex_(nonce))) return fail_('Permintaan ganda/terduplikasi ditolak. Muat ulang halaman lalu coba lagi.');
+  if (cache_().get('rate_absen_' + auth.nis)) return fail_('Terlalu cepat. Tunggu ±30 detik lalu coba lagi.');
 
   var settings = getSettings_(false);
   var polygon = getPolygon_(false);
@@ -648,14 +648,14 @@ function handleAbsen_(body) {
     ]);
 
     index.push(key);
-    cache_.put('absen_index_' + tanggal, JSON.stringify(index), 21600);
-    cache_.remove('admin_presensi_' + tanggal);
+    cache_().put('absen_index_' + tanggal, JSON.stringify(index), 21600);
+    cache_().remove('admin_presensi_' + tanggal);
   } finally {
     lock.releaseLock();
   }
 
-  cache_.put('nonce_' + sha256Hex_(nonce), '1', 300);
-  cache_.put('rate_absen_' + auth.nis, '1', 30);
+  cache_().put('nonce_' + sha256Hex_(nonce), '1', 300);
+  cache_().put('rate_absen_' + auth.nis, '1', 30);
   return {
     success: true,
     message: 'Presensi ' + sesi.sesiAktif + ' (' + sesi.statusDasar + ') berhasil tercatat pukul ' + sesi.jamServer + ' WIB.',
@@ -724,7 +724,7 @@ function upsertSiswa_(row) {
       sh.getRange(rows[i].__row, 3).setValue(kelas);
       if (row.pin) sh.getRange(rows[i].__row, 4).setValue(hashSecret_(String(row.pin)));
       sh.getRange(rows[i].__row, 5).setValue(aktif);
-      cache_.remove('siswa_' + nis);
+      cache_().remove('siswa_' + nis);
       return 'update';
     }
   }
@@ -763,7 +763,7 @@ function handleHapusSiswa_(body) {
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i].NIS) === nis) {
       sh.deleteRow(rows[i].__row);
-      cache_.remove('siswa_' + nis);
+      cache_().remove('siswa_' + nis);
       return { success: true, message: 'Siswa ' + nis + ' dihapus.' };
     }
   }
@@ -777,7 +777,7 @@ function handleResetPerangkat_(body) {
   var s = findSiswaByNis_(nis, true);
   if (!s) return fail_('NIS tidak ditemukan.');
   getDb_().getSheetByName('Siswa').getRange(s.__row, 6).setValue('');
-  cache_.remove('siswa_' + nis);
+  cache_().remove('siswa_' + nis);
   return { success: true, message: 'Perangkat ' + nis + ' direset. Siswa login dari HP baru akan terikat ulang.' };
 }
 function handleListSiswa_(body) {
@@ -794,7 +794,7 @@ function handleAdminPresensi_(body) {
   if (!requireAdmin_(body)) return fail_('Khusus admin.');
   var tanggal = normalizeTanggal_(body.tanggal || fmtDate_(new Date()));
   var cacheKey = 'admin_presensi_' + tanggal;
-  var cached = cache_.get(cacheKey);
+  var cached = cache_().get(cacheKey);
   if (cached) return JSON.parse(cached);
   var rows = sheetObjects_(getDb_().getSheetByName('Presensi'))
     .filter(function (r) { return normalizeTanggal_(r.Tanggal) === tanggal; });
@@ -809,7 +809,7 @@ function handleAdminPresensi_(body) {
       };
     })
   };
-  cache_.put(cacheKey, JSON.stringify(out), 60);
+  cache_().put(cacheKey, JSON.stringify(out), 60);
   return out;
 }
 function handleRiwayat_(body) {
@@ -829,7 +829,7 @@ function handleRiwayat_(body) {
   };
 }
 function handleLogout_(body) {
-  if (body.token) cache_.remove('token_' + sha256Hex_(String(body.token)));
+  if (body.token) cache_().remove('token_' + sha256Hex_(String(body.token)));
   return { success: true, message: 'Logout berhasil.' };
 }
 
