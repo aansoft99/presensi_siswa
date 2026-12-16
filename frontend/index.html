@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Presensi Siswa — SMK Negeri 1 Plupuh</title>
+<meta name="description" content="Presensi masuk & pulang siswa SMK Negeri 1 Plupuh berbasis lokasi di dalam area sekolah, dengan foto kamera langsung.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge">SP</div>
+    <div>
+      <h1 id="schoolName">SMK Negeri 1 Plupuh</h1>
+      <p>Presensi Kehadiran Siswa</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Navigasi utama">
+    <button id="tabPresensi" class="tab active" type="button">Presensi</button>
+    <button id="tabAdmin" class="tab" type="button">Admin</button>
+  </nav>
+</header>
+
+<!-- ===================== VIEW SISWA ===================== -->
+<main id="viewPresensi">
+  <section class="card session-card" aria-live="polite">
+    <div>
+      <div class="session-label" id="sesiLabel">Memuat jadwal…</div>
+      <div class="session-detail" id="sesiDetail">Menghubungi server…</div>
+    </div>
+    <div class="clock" id="serverClock">--:--:--</div>
+  </section>
+
+  <div id="alertBox" class="alert hidden" role="alert"></div>
+
+  <!-- Login siswa -->
+  <section id="loginCard" class="card">
+    <h2>Login Siswa</h2>
+    <p class="hint">Masuk dengan NIS dan PIN yang diberikan admin/wali kelas. Presensi hanya bisa dari HP siswa yang sudah terdaftar.</p>
+    <form id="loginForm">
+      <label>NIS
+        <input id="inputNis" inputmode="numeric" autocomplete="username" required placeholder="cth. 12345678">
+      </label>
+      <label>PIN
+        <input id="inputPin" type="password" inputmode="numeric" autocomplete="current-password" required placeholder="PIN 6 digit">
+      </label>
+      <button class="btn primary" type="submit">Masuk / Lanjutkan Presensi</button>
+    </form>
+    <p class="hint small">Belum punya PIN? Hubungi wali kelas/admin. Lupa PIN tidak bisa direset sendiri demi keamanan.</p>
+  </section>
+
+  <!-- Panel presensi (setelah login) -->
+  <section id="absenCard" class="card hidden">
+    <div class="row-between">
+      <div>
+        <h2 id="helloStudent">Halo!</h2>
+        <p class="hint" id="studentInfo"></p>
+      </div>
+      <button id="btnLogoutSiswa" class="btn ghost" type="button">Logout</button>
+    </div>
+
+    <div id="mapStudent" class="map" aria-label="Peta satelit area sekolah dan posisimu"></div>
+    <p class="hint small">Citra satelit SMK Negeri 1 Plupuh. Garis hijau = area sekolah (poligon). Titik biru = posisimu. Kamu harus berada di dalam garis hijau.</p>
+
+    <ul class="checklist">
+      <li id="chkGps"><span class="dot"></span> GPS aktif & stabil <b id="chkGpsVal">menunggu…</b></li>
+      <li id="chkAcc"><span class="dot"></span> Akurasi GPS <b id="chkAccVal">—</b></li>
+      <li id="chkArea"><span class="dot"></span> Di dalam area sekolah <b id="chkAreaVal">—</b></li>
+      <li id="chkSample"><span class="dot"></span> Sampel posisi terkumpul <b id="chkSampleVal">0</b></li>
+      <li id="chkCam"><span class="dot"></span> Foto kamera langsung <b id="chkCamVal">belum diambil</b></li>
+    </ul>
+
+    <div class="camera-wrap">
+      <video id="camVideo" autoplay muted playsinline></video>
+      <img id="camPreviewImg" alt="Foto presensi tertangkap" class="hidden">
+      <div id="camPlaceholder" class="cam-placeholder">Kamera belum aktif</div>
+    </div>
+    <div class="btn-row">
+      <button id="btnCamera" class="btn" type="button">📷 Buka Kamera</button>
+      <button id="btnCapture" class="btn hidden" type="button">Ambil Foto</button>
+      <button id="btnRetake" class="btn ghost hidden" type="button">Ulangi Foto</button>
+    </div>
+    <p class="hint small">Foto diambil langsung dari kamera saat itu juga (tidak bisa upload dari galeri) dan disimpan sebagai bukti presensi. Tidak ada pencocokan wajah.</p>
+
+    <button id="btnAbsen" class="btn primary big" type="button" disabled>Presensi</button>
+    <p class="hint small" id="absenHint">Lengkapi semua centang di atas. Sesi (masuk/pulang) dan jam ditentukan server, bukan HP.</p>
+
+    <h3>Riwayat Terakhirmu</h3>
+    <ul id="riwayatList" class="riwayat"></ul>
+  </section>
+</main>
+
+<!-- ===================== VIEW ADMIN ===================== -->
+<main id="viewAdmin" class="hidden">
+  <div id="alertAdmin" class="alert hidden" role="alert"></div>
+
+  <section id="adminLoginCard" class="card">
+    <h2>Login Admin</h2>
+    <form id="adminLoginForm">
+      <label>Username
+        <input id="inputAdminUser" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input id="inputAdminPass" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn primary" type="submit">Login Admin</button>
+    </form>
+  </section>
+
+  <section id="adminPanel" class="hidden">
+    <div class="card">
+      <div class="row-between">
+        <h2>Panel Admin</h2>
+        <button id="btnLogoutAdmin" class="btn ghost" type="button">Logout</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><span id="statHadir">0</span><label>Masuk hari ini</label></div>
+        <div class="stat"><span id="statTerlambat">0</span><label>Terlambat</label></div>
+        <div class="stat"><span id="statPulang">0</span><label>Pulang tercatat</label></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Setting Jadwal Presensi</h2>
+      <p class="hint">Perubahan langsung berlaku di server. Kosongkan = tidak diubah.</p>
+      <form id="settingForm" class="grid-form">
+        <label>Mode presensi
+          <select name="mode_presensi">
+            <option value="OTOMATIS">OTOMATIS (ikuti jam)</option>
+            <option value="MASUK_SAJA">MASUK_SAJA</option>
+            <option value="PULANG_SAJA">PULANG_SAJA</option>
+            <option value="TUTUP">TUTUP (semua presensi off)</option>
+          </select>
+        </label>
+        <label>Sabtu hari sekolah?
+          <select name="sabtu_aktif"><option value="TIDAK">TIDAK</option><option value="YA">YA</option></select>
+        </label>
+        <label>Masuk dimulai
+          <input type="time" name="masuk_mulai">
+        </label>
+        <label>Masuk selesai (tepat waktu s.d.)
+          <input type="time" name="masuk_selesai">
+        </label>
+        <label>Batas absen terlambat s.d.
+          <input type="time" name="masuk_batas_terlambat">
+        </label>
+        <label>Pulang Senin-Kamis dimulai
+          <input type="time" name="pulang_mulai_senin_kamis">
+        </label>
+        <label>Pulang Senin-Kamis selesai
+          <input type="time" name="pulang_selesai_senin_kamis">
+        </label>
+        <label>Pulang Jumat dimulai
+          <input type="time" name="pulang_mulai_jumat">
+        </label>
+        <label>Pulang Jumat selesai
+          <input type="time" name="pulang_selesai_jumat">
+        </label>
+        <label>Max. akurasi GPS (meter)
+          <input type="number" name="max_akurasi_meter" min="10" max="200">
+        </label>
+        <label>Foto wajib?
+          <select name="foto_wajib"><option value="YA">YA</option><option value="TIDAK">TIDAK</option></select>
+        </label>
+        <button class="btn primary" type="submit">Simpan Setting</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Poligon Area Sekolah (dari Citra Satelit)</h2>
+      <p class="hint">Klik peta satelit untuk menambah titik mengikuti batas halaman sekolah. Minimal 3 titik. Urutan klik = urutan garis poligon.</p>
+      <div id="mapAdmin" class="map"></div>
+      <ol id="polygonList" class="poly-list"></ol>
+      <div class="btn-row">
+        <button id="btnPolyUndo" class="btn" type="button">↩ Undo Titik</button>
+        <button id="btnPolyClear" class="btn ghost" type="button">Hapus Semua</button>
+        <button id="btnPolySave" class="btn primary" type="button">Simpan Poligon</button>
+      </div>
+      <p class="hint small">Uji coba: berdiri tepat di luar garis hijau → absen harus ditolak. Berdiri di dalam → diterima.</p>
+    </div>
+
+    <div class="card">
+      <h2>Data Siswa</h2>
+      <form id="siswaForm" class="grid-form">
+        <label>NIS <input name="nis" required></label>
+        <label>Nama <input name="nama" required></label>
+        <label>Kelas <input name="kelas" placeholder="cth. XII RPL 1"></label>
+        <label>PIN (siswa baru wajib; edit: kosongkan bila tidak ganti)
+          <input name="pin" type="password" inputmode="numeric" placeholder="PIN baru">
+        </label>
+        <button class="btn primary" type="submit">Simpan Siswa</button>
+      </form>
+
+      <details>
+        <summary>Import banyak siswa (tempel CSV)</summary>
+        <p class="hint">Format per baris: <code>NIS,Nama,Kelas,PIN</code></p>
+        <textarea id="importCsv" rows="6" placeholder="12345678,Budi Santoso,XII RPL 1,123456"></textarea>
+        <button id="btnImport" class="btn" type="button">Import CSV</button>
+      </details>
+
+      <div class="table-wrap">
+        <table id="siswaTable">
+          <thead><tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>HP terikat</th><th>Aksi</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Rekap Presensi</h2>
+      <div class="btn-row">
+        <label class="inline">Tanggal <input type="date" id="adminDate"></label>
+        <button id="btnLoadPresensi" class="btn" type="button">Muat</button>
+        <button id="btnCsv" class="btn ghost" type="button">Unduh CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table id="presensiTable">
+          <thead><tr><th>Waktu</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Jenis</th><th>Status</th><th>Skor Fake-GPS</th><th>Foto</th><th>Keterangan</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>SMK Negeri 1 Plupuh — Jl. Raya Sambirejo, Plupuh, Sragen. Presensi hanya di dalam area sekolah, jam mengikuti server (WIB).</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
