@@ -281,3 +281,4 @@ native dengan Play Integrity / attestation perangkat** — itu proyek terpisah d
   dan/atau arsipkan/hapus foto tahun sebelumnya secara berkala.
 - **Netlify & Leaflet/Esri**: gratis untuk skala sekolah; tile satelit Esri untuk pemakaian wajar.
 Deploy ulang setelah env Netlify diisi.
+Deploy ulang setelah APPS_SCRIPT_URL dibuat non-secret.
