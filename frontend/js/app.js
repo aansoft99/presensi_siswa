@@ -297,18 +297,35 @@ function stopGps() {
 
 /* ---------------- kamera langsung (bukan upload galeri) ---------------- */
 async function startCamera() {
-  try {
-    state.cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false,
-    });
-    const v = $('camVideo');
-    v.srcObject = state.cameraStream;
-    show($('camPlaceholder'), false);
-    show($('btnCapture'), true);
-    show($('btnCamera'), false);
-  } catch (e) {
-    alertBox($('alertBox'), 'Kamera tidak dapat dibuka: ' + e.message + '. Izinkan akses kamera untuk situs ini (wajib HTTPS).', 'err');
+  // Presensi memakai SELFIE kamera depan ('user'). Fallback ke kamera
+  // belakang hanya bila perangkat benar-benar tidak punya kamera depan.
+  const attempts = [
+    { facing: 'user', constraints: { facingMode: { ideal: 'user' }, width: { ideal: 1280 } } },
+    { facing: 'environment', constraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } },
+  ];
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      state.cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: attempt.constraints, audio: false,
+      });
+      state.cameraFacing = attempt.facing;
+      break;
+    } catch (e) {
+      lastError = e;
+      state.cameraStream = null;
+    }
   }
+  if (!state.cameraStream) {
+    alertBox($('alertBox'), 'Kamera tidak dapat dibuka: ' + (lastError ? lastError.message : '') + '. Izinkan akses kamera untuk situs ini (wajib HTTPS).', 'err');
+    return;
+  }
+  const v = $('camVideo');
+  v.srcObject = state.cameraStream;
+  v.classList.toggle('selfie', state.cameraFacing === 'user');
+  show($('camPlaceholder'), false);
+  show($('btnCapture'), true);
+  show($('btnCamera'), false);
 }
 function stopCamera() {
   if (state.cameraStream) state.cameraStream.getTracks().forEach((t) => t.stop());
@@ -324,7 +341,13 @@ function capturePhoto() {
   canvas.width = Math.round(v.videoWidth * scale);
   canvas.height = Math.round(v.videoHeight * scale);
   const ctx = canvas.getContext('2d');
+  if (state.cameraFacing === 'user') {
+    // Samakan hasil foto dengan preview selfie (tercermin horizontal).
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   // Stempel di foto: nama, NIS, waktu tampil HP (waktu resmi tetap dari server).
   const nowStr = new Date().toLocaleString('id-ID');
   ctx.fillStyle = 'rgba(8,79,43,.85)';
