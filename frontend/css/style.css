@@ -52,7 +52,7 @@ main .alert{margin-left:0;margin-right:0}
 .checklist b{margin-left:auto;font-weight:600;color:var(--muted);text-align:right}
 .checklist li.ok b{color:var(--ok)}
 .checklist li.bad b{color:var(--warn)}
-.camera-wrap{position:relative;border-radius:12px;overflow:hidden;background:#10201a;aspect-ratio:4/3;margin-inline:auto}
+.camera-wrap{position:relative;border-radius:12px;overflow:hidden;background:#10201a;aspect-ratio:3/4;margin-inline:auto}
 .camera-wrap video,.camera-wrap img{width:100%;height:100%;object-fit:cover;display:block}
 .camera-wrap video.selfie{transform:scaleX(-1)}
 .cam-placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#cfe6d8;font-size:14px}
