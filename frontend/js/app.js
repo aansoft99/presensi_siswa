@@ -296,12 +296,35 @@ function stopGps() {
 }
 
 /* ---------------- kamera langsung (bukan upload galeri) ---------------- */
+function fitCameraWrap_() {
+  // Kotak kamera mengikuti aspek ASLI frame video (portrait pada HP),
+  // dibatasi tinggi layar — tanpa ini object-fit:cover akan memotong
+  // bagian bawah frame (tempat watermark berada).
+  const v = $('camVideo');
+  if (!v || !v.videoWidth || !v.videoHeight) return;
+  const wrap = v.parentElement;
+  const card = wrap && wrap.parentElement;
+  if (!wrap || !card) return;
+  const cs = getComputedStyle(card);
+  const available = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (available <= 0) return;
+  const ar = v.videoWidth / v.videoHeight;
+  const maxH = Math.max(260, Math.round(window.innerHeight * 0.62));
+  let w = available;
+  let h = w / ar;
+  if (h > maxH) { h = maxH; w = Math.round(h * ar); }
+  wrap.style.width = Math.round(w) + 'px';
+  wrap.style.height = Math.round(h) + 'px';
+  wrap.style.aspectRatio = 'auto';
+}
+window.addEventListener('resize', fitCameraWrap_);
+
 async function startCamera() {
-  // Presensi memakai SELFIE kamera depan ('user'). Fallback ke kamera
-  // belakang hanya bila perangkat benar-benar tidak punya kamera depan.
+  // Presensi memakai SELFIE kamera depan ('user'), portrait 3:4.
+  // Fallback ke kamera belakang hanya bila perangkat tidak punya kamera depan.
   const attempts = [
-    { facing: 'user', constraints: { facingMode: { ideal: 'user' }, width: { ideal: 1280 } } },
-    { facing: 'environment', constraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } },
+    { facing: 'user', constraints: { facingMode: { ideal: 'user' }, width: { ideal: 720 }, height: { ideal: 960 }, aspectRatio: { ideal: 0.75 } } },
+    { facing: 'environment', constraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, aspectRatio: { ideal: 4 / 3 } } },
   ];
   let lastError = null;
   for (const attempt of attempts) {
@@ -322,6 +345,8 @@ async function startCamera() {
   }
   const v = $('camVideo');
   v.srcObject = state.cameraStream;
+  v.onloadedmetadata = fitCameraWrap_;
+  if (v.readyState >= 1) fitCameraWrap_();
   v.classList.toggle('selfie', state.cameraFacing === 'user');
   show($('camPlaceholder'), false);
   show($('btnCapture'), true);
@@ -418,6 +443,7 @@ function capturePhoto() {
   state.photoAt = Date.now();
   const img = $('camPreviewImg');
   img.src = state.photoData;
+  fitCameraWrap_();
   show(img, true); show(v, false);
   show($('btnCapture'), false); show($('btnRetake'), true);
   setCheck('chkCam', true, 'foto diambil ' + new Date().toLocaleTimeString('id-ID'));
