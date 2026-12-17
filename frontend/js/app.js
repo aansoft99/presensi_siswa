@@ -380,15 +380,40 @@ function capturePhoto() {
   }
   ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // Watermark foto: nama/NIS + waktu server WIB (baris 1),
-  // titik koordinat GPS + akurasi + status area (baris 2).
-  ctx.fillStyle = 'rgba(8,79,43,.85)';
-  ctx.fillRect(0, canvas.height - 72, canvas.width, 72);
+  // Watermark foto: teks putih DI TENGAH, di bawah wajah (sekitar 84% tinggi gambar).
+  // Baris 1: nama/NIS + waktu server WIB. Baris 2: koordinat GPS + akurasi + status area.
+  const wmLine1 = (state.me ? state.me.nama + ' (' + state.me.nis + ') • ' : '') + serverTimeForWatermark_();
+  const wmLine2 = watermarkLocation_();
+  function fitFont_(text, weight, maxPx, maxWidth) {
+    let px = maxPx;
+    ctx.font = weight + ' ' + px + 'px sans-serif';
+    while (ctx.measureText(text).width > maxWidth && px > 10) {
+      px -= 1;
+      ctx.font = weight + ' ' + px + 'px sans-serif';
+    }
+    return ctx.measureText(text).width;
+  }
+  const wmW1 = fitFont_(wmLine1, 'bold', 15, canvas.width - 40);
+  const wmW2 = fitFont_(wmLine2, '', 13, canvas.width - 40);
+  const boxW = Math.min(canvas.width - 16, Math.max(wmW1, wmW2) + 28);
+  const boxH = 64;
+  const boxX = Math.round((canvas.width - boxW) / 2);
+  const boxY = Math.max(0, Math.round(canvas.height * 0.84 - boxH / 2));
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 12); ctx.fill(); }
+  else { ctx.fillRect(boxX, boxY, boxW, boxH); }
   ctx.fillStyle = '#fff';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText((state.me ? state.me.nama + ' (' + state.me.nis + ') • ' : '') + serverTimeForWatermark_(), 10, canvas.height - 44);
-  ctx.font = '13px sans-serif';
-  ctx.fillText(watermarkLocation_(), 10, canvas.height - 18);
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0,0,0,.85)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1;
+  fitFont_(wmLine1, 'bold', 15, canvas.width - 40);
+  ctx.fillText(wmLine1, canvas.width / 2, boxY + 24);
+  fitFont_(wmLine2, '', 13, canvas.width - 40);
+  ctx.fillText(wmLine2, canvas.width / 2, boxY + 46);
+  ctx.textAlign = 'left';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
   state.photoData = canvas.toDataURL('image/jpeg', 0.72);
   state.photoAt = Date.now();
   const img = $('camPreviewImg');
