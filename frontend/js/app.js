@@ -496,6 +496,12 @@ async function loadRiwayat() {
       (x.fotoUrl ? '<a href="' + esc(x.fotoUrl) + '" target="_blank" rel="noopener">Foto</a>' : '') + '</li>').join('')
     : '<li>Belum ada riwayat.</li>';
 }
+function toWebSafeBase64_(dataUrl) {
+  // Ubah base64 standar (+ dan /) menjadi web-safe (- dan _) agar payload
+  // foto tidak rusak saat melewati redirect Apps Script / form encoding.
+  const raw = String(dataUrl || '').substring(String(dataUrl || '').indexOf(',') + 1);
+  return raw.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 async function submitAbsen() {
   const btn = $('btnAbsen');
   if (!state.gpsReady || !state.photoData) return;
@@ -508,7 +514,7 @@ async function submitAbsen() {
     const r = await apiCall('absen', {
       token: state.tokenSiswa,
       samples: state.samples.slice(-8),     // sampel mentah -> divalidasi ulang di server
-      photoBase64: state.photoData,
+      photoBase64: toWebSafeBase64_(state.photoData),
       deviceId: deviceId(),
       userAgent: navigator.userAgent,
       nonce: uuid(),
