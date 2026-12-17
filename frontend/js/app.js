@@ -297,18 +297,19 @@ function stopGps() {
 
 /* ---------------- kamera langsung (bukan upload galeri) ---------------- */
 function fitCameraWrap_() {
-  // Kotak kamera mengikuti aspek ASLI frame video (portrait pada HP),
-  // dibatasi tinggi layar — tanpa ini object-fit:cover akan memotong
-  // bagian bawah frame (tempat watermark berada).
+  // Kotak kamera DIPAKSA portrait 3:4 (bukan mengikuti aspek frame sensor
+  // yang sering landscape). object-fit:cover lalu memotong frame dari
+  // tengah — wajah tetap di tengah, dan crop capture memakai wilayah
+  // yang sama persis dengan yang terlihat di preview.
   const v = $('camVideo');
-  if (!v || !v.videoWidth || !v.videoHeight) return;
+  if (!v) return;
   const wrap = v.parentElement;
   const card = wrap && wrap.parentElement;
   if (!wrap || !card) return;
   const cs = getComputedStyle(card);
   const available = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if (available <= 0) return;
-  const ar = v.videoWidth / v.videoHeight;
+  const ar = 0.75; // portrait 3:4 selalu
   const maxH = Math.max(260, Math.round(window.innerHeight * 0.62));
   let w = available;
   let h = w / ar;
@@ -391,19 +392,26 @@ function watermarkLocation_() {
 function capturePhoto() {
   const v = $('camVideo');
   if (!v.videoWidth) return;
-  // Kompresi di HP agar payload ringan untuk Apps Script (±100-200 KB).
-  const maxW = 800;
-  const scale = Math.min(1, maxW / v.videoWidth);
+  // Hasil foto SELALU portrait 3:4 (720x960): crop dari tengah frame
+  // sumber — wilayah yang sama dengan yang terlihat di preview portrait,
+  // apa pun orientasi asli frame kamera HP. Ukuran ini juga membuat
+  // payload ringan untuk Apps Script (±100-200 KB setelah kompresi JPEG).
+  const targetAR = 0.75;
+  let srcW = v.videoWidth, srcH = v.videoHeight;
+  if (srcW / srcH > targetAR) { srcW = Math.round(srcH * targetAR); }
+  else { srcH = Math.round(srcW / targetAR); }
+  const sx = Math.round((v.videoWidth - srcW) / 2);
+  const sy = Math.round((v.videoHeight - srcH) / 2);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(v.videoWidth * scale);
-  canvas.height = Math.round(v.videoHeight * scale);
+  canvas.width = 720;
+  canvas.height = 960;
   const ctx = canvas.getContext('2d');
   if (state.cameraFacing === 'user') {
     // Samakan hasil foto dengan preview selfie (tercermin horizontal).
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(v, sx, sy, srcW, srcH, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // Watermark foto: teks putih DI TENGAH, di bawah wajah (sekitar 84% tinggi gambar).
   // Baris 1: nama/NIS + waktu server WIB. Baris 2: koordinat GPS + akurasi + status area.
@@ -475,7 +483,8 @@ function showAbsenPanel() {
     $('studentInfo').textContent = 'NIS ' + state.me.nis + ' • Kelas ' + state.me.kelas;
   }
   createStudentMap();
-  setTimeout(() => state.studentMap && state.studentMap.invalidateSize(), 60);
+  fitCameraWrap_();
+  setTimeout(() => { if (state.studentMap) state.studentMap.invalidateSize(); fitCameraWrap_(); }, 60);
   startGps();
 }
 async function loadRiwayat() {
