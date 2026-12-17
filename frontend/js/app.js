@@ -331,6 +331,38 @@ function stopCamera() {
   if (state.cameraStream) state.cameraStream.getTracks().forEach((t) => t.stop());
   state.cameraStream = null;
 }
+function serverTimeForWatermark_() {
+  // Waktu server WIB (koreksi offset dari serverNow), fallback jam HP bila offset belum ada.
+  const useServer = !!state.clockOffsetMs;
+  const d = new Date(Date.now() + (state.clockOffsetMs || 0));
+  const p = (n) => String(n).padStart(2, '0');
+  const Y = useServer ? d.getUTCFullYear() : d.getFullYear();
+  const M = useServer ? d.getUTCMonth() + 1 : d.getMonth() + 1;
+  const D = useServer ? d.getUTCDate() : d.getDate();
+  const hh = useServer ? d.getUTCHours() : d.getHours();
+  const mm = useServer ? d.getUTCMinutes() : d.getMinutes();
+  const ss = useServer ? d.getUTCSeconds() : d.getSeconds();
+  return p(D) + '/' + p(M) + '/' + Y + ' ' + p(hh) + ':' + p(mm) + ':' + p(ss) + ' WIB';
+}
+function watermarkLocation_() {
+  const last = state.samples.length ? state.samples[state.samples.length - 1] : null;
+  const point = state.median || (last ? { lat: last.lat, lng: last.lng } : null);
+  if (!point) return 'Lokasi GPS: belum tersedia';
+  const recent = state.samples.slice(-6);
+  const avgAcc = recent.length ? Math.round(recent.reduce((a, s) => a + (s.acc || 0), 0) / recent.length) : null;
+  const cfg = state.config || {};
+  const poly = cfg.poligon || [];
+  let insideText;
+  if (poly.length >= 3) {
+    insideText = pointInPolygon(point.lat, point.lng, poly) ? 'DI DALAM AREA' : 'DI LUAR AREA';
+  } else {
+    const c = cfg.pusat || { lat: SCHOOL_CENTER[0], lng: SCHOOL_CENTER[1] };
+    const rad = parseFloat((cfg.setting || {}).radius_fallback_meter || '175');
+    insideText = haversineM(c.lat, c.lng, point.lat, point.lng) <= rad ? 'DI DALAM AREA' : 'DI LUAR AREA';
+  }
+  return point.lat.toFixed(6) + ', ' + point.lng.toFixed(6) +
+    ' • GPS ±' + (avgAcc === null ? '?' : avgAcc) + ' m • ' + insideText;
+}
 function capturePhoto() {
   const v = $('camVideo');
   if (!v.videoWidth) return;
@@ -348,13 +380,15 @@ function capturePhoto() {
   }
   ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // Stempel di foto: nama, NIS, waktu tampil HP (waktu resmi tetap dari server).
-  const nowStr = new Date().toLocaleString('id-ID');
+  // Watermark foto: nama/NIS + waktu server WIB (baris 1),
+  // titik koordinat GPS + akurasi + status area (baris 2).
   ctx.fillStyle = 'rgba(8,79,43,.85)';
-  ctx.fillRect(0, canvas.height - 44, canvas.width, 44);
+  ctx.fillRect(0, canvas.height - 72, canvas.width, 72);
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 15px sans-serif';
-  ctx.fillText((state.me ? state.me.nama + ' (' + state.me.nis + ') • ' : '') + nowStr, 10, canvas.height - 17);
+  ctx.fillText((state.me ? state.me.nama + ' (' + state.me.nis + ') • ' : '') + serverTimeForWatermark_(), 10, canvas.height - 44);
+  ctx.font = '13px sans-serif';
+  ctx.fillText(watermarkLocation_(), 10, canvas.height - 18);
   state.photoData = canvas.toDataURL('image/jpeg', 0.72);
   state.photoAt = Date.now();
   const img = $('camPreviewImg');
